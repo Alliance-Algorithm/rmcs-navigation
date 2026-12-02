@@ -19,7 +19,7 @@ local task = {
 local restart_navigation = function()
 	action:info("导航即将重启")
 	action:restart_navigation {
-		global_map = "hole",
+		global_map = "empty",
 		launch_livox = true,
 		launch_odin1 = false,
 		use_sim_time = false,
@@ -39,6 +39,8 @@ on_init = function()
 
 	clock:reset(blackboard.meta.timestamp)
 	action:update_enable_control(true)
+	action:switch_topic_forward(true)
+	action:switch_motion_mode("attack")
 	restart_navigation()
 
 	scheduler:append_task(task.robot_status)

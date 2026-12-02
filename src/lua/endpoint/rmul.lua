@@ -66,6 +66,11 @@ local function intent_maintainer()
 				launch_odin1 = false,
 				use_sim_time = false,
 			}
+
+			-- request:sleep(5)
+			-- action:relocalize()
+			-- request:sleep(6)
+			
 		end
 		if last_stage ~= GameStage.STARTED and stage == GameStage.STARTED then
 			action:info("[Intent] 进入 STARTED 阶段")
