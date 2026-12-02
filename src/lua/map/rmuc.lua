@@ -1,4 +1,4 @@
-local Map = require("map.core").new()
+local Map = require("map.core").new("rmuc")
 local action = require("action")
 local request = require("util.scheduler").request
 local bb = require("blackboard").singleton()
@@ -6,50 +6,50 @@ local bb = require("blackboard").singleton()
 local Points = {
 	-- 己方半场
 
-	kOrigin = Map:point("kBegin", { x = 0.0, y = 0.0 }),
-	kHome = Map:point("kHome", { x = -1.8, y = -5.0 }),
+	kOrigin = Map:point("kBegin", { x = 4.3, y = 8.0 }),
+	kHome = Map:point("kHome", { x = 2.5, y = 3.0 }),
 
-	kOriginLeft = Map:point("kOriginLeft", { x = 0.0, y = 1.6 }),
+	kOriginLeft = Map:point("kOriginLeft", { x = 4.3, y = 9.6 }),
 
-	kSelfFortressRight = Map:point("kSelfFortressRight", { x = 2.5, y = -2.0 }),
+	kSelfFortressRight = Map:point("kSelfFortressRight", { x = 6.8, y = 6.0 }),
 
-	kSelfHighlandBegin = Map:point("kSelfHighlandBegin", { x = 2.5, y = 2.0 }),
-	kSelfHighlandFinal = Map:point("kSelfHighlandFinal", { x = 2.5, y = 4.0 }),
+	kSelfHighlandBegin = Map:point("kSelfHighlandBegin", { x = 6.8, y = 10.0 }),
+	kSelfHighlandFinal = Map:point("kSelfHighlandFinal", { x = 6.8, y = 12.0 }),
 
-	kAttackRune = Map:point("kAttackRune", { x = 5.1, y = 2.1 }),
-	kAttackOutpost = Map:point("kAttackOutpost", { x = 7.9, y = 5.3 }),
+	kAttackRune = Map:point("kAttackRune", { x = 9.4, y = 10.1 }),
+	kAttackOutpost = Map:point("kAttackOutpost", { x = 12.2, y = 13.3 }),
 
-	kBehindOutpost = Map:point("kBehindOutpost", { x = 6.2, y = -3.9 }),
-	kSelfStepBegin = Map:point("kSelfStepBegin", { x = 4.45, y = -4.3 }),
-	kSelfStepFinal = Map:point("kSelfStepFinal", { x = 4.45, y = -6.3 }),
+	kBehindOutpost = Map:point("kBehindOutpost", { x = 10.5, y = 4.1 }),
+	kSelfStepBegin = Map:point("kSelfStepBegin", { x = 8.75, y = 3.7 }),
+	kSelfStepFinal = Map:point("kSelfStepFinal", { x = 8.75, y = 1.7 }),
 
-	kSelfSlopeBegin = Map:point("kSelfSlopeBegin", { x = 7.0, y = -6.4 }),
-	kThemSlopeFinal = Map:point("kThemSlopeFinal", { x = 8.3, y = 7.0 }),
+	kSelfSlopeBegin = Map:point("kSelfSlopeBegin", { x = 11.3, y = 1.6 }),
+	kThemSlopeFinal = Map:point("kThemSlopeFinal", { x = 12.6, y = 15.0 }),
 
-	kSelfDoubleStepsBegin = Map:point("kSelfDoubleStepsBegin", { x = 4.9, y = 0.4 }),
-	kSelfDoubleStepsFinal = Map:point("kSelfDoubleStepsFinal", { x = 7.5, y = 0 }),
+	kSelfDoubleStepsBegin = Map:point("kSelfDoubleStepsBegin", { x = 9.2, y = 8.4 }),
+	kSelfDoubleStepsFinal = Map:point("kSelfDoubleStepsFinal", { x = 11.8, y = 8.0 }),
 
 	-- 中央高地
 
-	kNearSelfOutpost = Map:point("kNearSelfOutpost", { x = 10.4, y = -4 }),
-	kNearThemOutpost = Map:point("kNearThemOutpost", { x = 10.4, y = 4 }),
+	kNearSelfOutpost = Map:point("kNearSelfOutpost", { x = 14.7, y = 4.0 }),
+	kNearThemOutpost = Map:point("kNearThemOutpost", { x = 14.7, y = 12.0 }),
 
 	-- 对方半场
 
-	kThemDoubleStepsBegin = Map:point("kThemDoubleStepsBegin", { x = 15.7, y = -0.2 }),
-	kThemDoubleStepsFinal = Map:point("kThemDoubleStepsFinal", { x = 13.3, y = 0 }),
+	kThemDoubleStepsBegin = Map:point("kThemDoubleStepsBegin", { x = 20.0, y = 7.8 }),
+	kThemDoubleStepsFinal = Map:point("kThemDoubleStepsFinal", { x = 17.6, y = 8.0 }),
 
-	kThemStepBegin = Map:point("kThemStepBegin", { x = 16.2, y = 4.3 }),
-	kThemStepFinal = Map:point("kThemStepFinal", { x = 16.2, y = 6.3 }),
+	kThemStepBegin = Map:point("kThemStepBegin", { x = 20.5, y = 12.3 }),
+	kThemStepFinal = Map:point("kThemStepFinal", { x = 20.5, y = 14.3 }),
 
-	kThemHighlandBegin = Map:point("kThemHighlandBegin", { x = 17.5, y = -1.6 }),
-	kThemHighlandFinal = Map:point("kThemHighlandFinal", { x = 17.5, y = -3.7 }),
+	kThemHighlandBegin = Map:point("kThemHighlandBegin", { x = 21.8, y = 6.4 }),
+	kThemHighlandFinal = Map:point("kThemHighlandFinal", { x = 21.8, y = 4.3 }),
 
-	kThemThigh = Map:point("kThemThigh", { x = 17.5, y = -6.6 }),
+	kThemThigh = Map:point("kThemThigh", { x = 21.8, y = 1.4 }),
 
-	kAttackBase = Map:point("kAttackBase", { x = 23.4, y = -1.6 }),
+	kAttackBase = Map:point("kAttackBase", { x = 27.7, y = 6.4 }),
 
-	kAttackBaseFront = Map:point("kAttackBaseFront", { x = 20.0, y = 0.0 }),
+	kAttackBaseFront = Map:point("kAttackBaseFront", { x = 24.3, y = 8.0 }),
 }
 
 -- 临时测试：坐标缩小

@@ -1,6 +1,12 @@
 image: empty.png
 mode: trinary
+# resolution: 分辨率（米/像素），0.05 表示 1 像素 = 0.05 米
 resolution: 0.05
+# 地图物理坐标（米）：以图片左下角为 (0, 0)，右为 +x，上为 +y，地图坐标 = 像素坐标 * resolution
+# origin: [x, y, yaw] 表示地图左下角在 world 坐标系中的位姿（米, 米, 弧度）
+#   yaw = 0 表示图片不旋转（未重定位时车头朝图右侧）；一般固定 yaw = 0，直接旋转图片对齐方向
+#   此时 origin = -(出生点地图坐标)，任意点 world 坐标 = origin + 地图坐标
+#   现在的lua的map的point里面已经经过了坐标变换，直接使用world坐标即可
 origin: [-50.0, -50.0, 0.0]
 negate: 0
 occupied_thresh: 0.65

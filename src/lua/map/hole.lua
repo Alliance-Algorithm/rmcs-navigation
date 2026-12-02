@@ -1,4 +1,4 @@
-local Map = require("map.core").new()
+local Map = require("map.core").new("hole")
 local action = require("action")
 local clock = require("util.clock")
 local request = require("util.scheduler").request
@@ -10,12 +10,12 @@ local kCrossSpeedScale = 1.3 -- 忽略局部地图穿越时的导航速度增益
 local kNavigateTolerance = 0.15 -- 米，到达容差；洞口需精确停在全局地图的合法格内
 
 local Points = {
-	kOrigin = Map:point("kOrigin", { x = 0.0, y = 0.0 }),
-	kHole1Begin = Map:point("kHole1Begin", { x = 3.5, y = -0.15 }),
-	kHole1End = Map:point("kHole1End", { x = 3.5, y = -1.6 }),
-	kHole2Begin = Map:point("kHole2Begin", { x = 7.0, y = -1.6 }),
-	kHole2End = Map:point("kHole2End", { x = 9.0, y = -1.58 }),
-	kEnd = Map:point("kEnd", { x = 9.1, y = -1.3 }),
+	kOrigin = Map:point("kOrigin", { x = 0.8, y = 3.7 }),
+	kHole1Begin = Map:point("kHole1Begin", { x = 4.3, y = 3.55 }),
+	kHole1End = Map:point("kHole1End", { x = 4.3, y = 2.1 }),
+	kHole2Begin = Map:point("kHole2Begin", { x = 7.8, y = 2.1 }),
+	kHole2End = Map:point("kHole2End", { x = 9.8, y = 2.12 }),
+	kEnd = Map:point("kEnd", { x = 9.9, y = 2.4 }),
 }
 
 local function navigate(from, to, keepalive)

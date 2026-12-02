@@ -1,18 +1,18 @@
-local Map = require("map.core").new()
+local Map = require("map.core").new("tcd-train")
 local action = require("action")
 local request = require("util.scheduler").request
 local bb = require("blackboard").singleton()
 
 local Points = {
-	kOrigin = Map:point("kOrigin", { x = 0.0, y = 0.0 }),
-	-- kStep1 = Map:point("kStep1", { x = -2.8, y = 0.1 }),
-	-- kStep2 = Map:point("kStep2", { x = -3.0, y = 1.0 }),
-	-- kStep3 = Map:point("kStep3", { x = -0.5, y = 1.1 }),
-	kStep4 = Map:point("kStep4", { x = -0.8, y = 2.2 }),
-	-- kStep5 = Map:point("kStep5", { x = -5.0, y = 2.2 }),
-	kLand = Map:point("kLand", { x = -4.8, y = -3.3 }),
-	-- kStep6 = Map:point("kStep6", { x = -5.3, y = -3.5 }),
-	-- kStep7 = Map:point("kStep7", { x = -0.9, y = -2.9 }),
+	kOrigin = Map:point("kOrigin", { x = 2.8, y = 8.5 }),
+	-- kStep1 = Map:point("kStep1", { x = 0.0, y = 8.6 }),
+	-- kStep2 = Map:point("kStep2", { x = -0.2, y = 9.5 }),
+	-- kStep3 = Map:point("kStep3", { x = 2.3, y = 9.6 }),
+	kStep4 = Map:point("kStep4", { x = 2.0, y = 10.7 }),
+	-- kStep5 = Map:point("kStep5", { x = -2.2, y = 10.7 }),
+	kLand = Map:point("kLand", { x = -2.0, y = 5.2 }),
+	-- kStep6 = Map:point("kStep6", { x = -2.5, y = 5.0 }),
+	-- kStep7 = Map:point("kStep7", { x = 1.9, y = 5.6 }),
 }
 
 local function navigate(from, to)

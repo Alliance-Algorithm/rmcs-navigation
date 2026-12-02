@@ -25,6 +25,12 @@ local function assert_error(fn, message)
 	assert_false(ok, message)
 end
 
+local function assert_near(actual, expected, message)
+	if math.abs(actual - expected) > 1e-9 then
+		error(string.format("%s: expected %.12f, got %.12f", message, expected, actual))
+	end
+end
+
 do
 	local map = Map.new()
 	local a = map:point("a", { x = 0, y = 0 })
@@ -583,6 +589,62 @@ do
 	local ok = pcall(tasks[1].run)
 	assert_false(ok, "failing closure task should propagate error")
 	assert_eq(bb.context.current, a, "current should stay when closure task fails")
+end
+
+do
+	-- 从 maps/<name>.yaml 读取 origin 自动换算坐标（平移、旋转与非法配置校验）
+	assert_error(function()
+		Map.new("__nonexistent_map__")
+	end, "missing map yaml should error")
+
+	local root = script_dir .. "../.."
+	local plain_name = "__test_plain_map__"
+	local plain_path = root .. "/maps/" .. plain_name .. ".yaml"
+	test_util.with_cleanup(function()
+		test_util.remove_file(plain_path)
+	end, function()
+		test_util.write_file(plain_path, "resolution: 0.1\norigin: [-0.9, -7.7, 0.0]\n")
+		local plain = Map.new(plain_name)
+		local p = plain:point("p", { x = 5.4, y = 7.6 })
+		assert_near(p.x, 4.5, "plain map x")
+		assert_near(p.y, -0.1, "plain map y")
+	end)
+
+	local rotated_name = "__test_rotated_map__"
+	local rotated_path = root .. "/maps/" .. rotated_name .. ".yaml"
+	test_util.with_cleanup(function()
+		test_util.remove_file(rotated_path)
+	end, function()
+		test_util.write_file(
+			rotated_path,
+			string.format("resolution: 0.1\norigin: [1.0, 2.0, %.17g] # 90 deg\n", math.pi / 2)
+		)
+		local rotated = Map.new(rotated_name)
+		local p = rotated:point("p", { x = 3.0, y = 4.0 })
+		assert_near(p.x, 1.0 - 4.0, "rotated map x")
+		assert_near(p.y, 2.0 + 3.0, "rotated map y")
+	end)
+
+	local bad_name = "__test_bad_origin_map__"
+	local bad_path = root .. "/maps/" .. bad_name .. ".yaml"
+	test_util.with_cleanup(function()
+		test_util.remove_file(bad_path)
+	end, function()
+		test_util.write_file(bad_path, "resolution: 0.1\n")
+		assert_error(function()
+			Map.new(bad_name)
+		end, "yaml missing origin should error")
+
+		test_util.write_file(bad_path, "origin: [1.0, 2.0]\n")
+		assert_error(function()
+			Map.new(bad_name)
+		end, "yaml with incomplete origin should error")
+
+		test_util.write_file(bad_path, "origin: [1.0, bad, 0.0]\n")
+		assert_error(function()
+			Map.new(bad_name)
+		end, "yaml with non-numeric origin should error")
+	end)
 end
 
 clock:reset()

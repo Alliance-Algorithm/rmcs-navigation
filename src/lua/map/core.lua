@@ -19,7 +19,14 @@
 --- @field task MapTask 方向已绑定的边任务，调用时再传入腿的起终点
 --- @field kind MapEdgeKind
 
+--- @class MapOrigin
+--- @field x number
+--- @field y number
+--- @field cos number
+--- @field sin number
+
 --- @class Map
+--- @field private _origin MapOrigin
 --- @field private _points table<string, MapPoint>
 --- @field private _registered table<MapPoint, boolean>
 --- @field private _edges table<MapPoint, table<MapPoint, MapEdge>>
@@ -27,7 +34,66 @@
 local Map = {}
 Map.__index = Map
 
---- 注册一个地图节点
+local kCoreDir = debug.getinfo(1, "S").source:sub(2):match("(.*/)") or "./"
+
+--- 从 maps/<map_name>.yaml 读取 origin: [x, y, yaw]
+--- @param map_name string
+--- @return MapOrigin
+local function load_origin(map_name)
+	local candidates = {
+		kCoreDir .. "../../maps/" .. map_name .. ".yaml",
+		kCoreDir .. "../../../maps/" .. map_name .. ".yaml",
+	}
+
+	local file = nil
+	local path = nil
+	for _, candidate in ipairs(candidates) do
+		file = io.open(candidate, "r")
+		if file ~= nil then
+			path = candidate
+			break
+		end
+	end
+
+	if file == nil then
+		error("地图配置不存在: " .. map_name)
+	end
+
+	local body = nil
+	for line in file:lines() do
+		local cleaned = line:gsub("#.*$", "")
+		body = cleaned:match("^%s*origin%s*:%s*%[(.-)%]%s*$")
+		if body ~= nil then
+			break
+		end
+	end
+	file:close()
+
+	if body == nil then
+		error("地图配置缺少 origin: " .. path)
+	end
+
+	local values = {}
+	for token in body:gmatch("[^,]+") do
+		local number = tonumber(token)
+		if number == nil then
+			error("地图配置 origin 非法: " .. path)
+		end
+		values[#values + 1] = number
+	end
+	if #values ~= 3 then
+		error("地图配置 origin 必须包含 3 个数值 [x, y, yaw]: " .. path)
+	end
+
+	return {
+		x = values[1],
+		y = values[2],
+		cos = math.cos(values[3]),
+		sin = math.sin(values[3]),
+	}
+end
+
+--- 注册一个地图节点；若构造 Map 时指定了地图名，position 为地图左下角原点的物理坐标（米），注册时自动换算为 world 坐标
 --- @param name string
 --- @param position { x: number, y: number }
 --- @return MapPoint
@@ -36,10 +102,11 @@ function Map:point(name, position)
 		error("地图节点重复注册: " .. name)
 	end
 
+	local origin = self._origin
 	local point = {
 		name = name,
-		x = position.x,
-		y = position.y,
+		x = origin.x + position.x * origin.cos - position.y * origin.sin,
+		y = origin.y + position.x * origin.sin + position.y * origin.cos,
 	}
 	self._points[name] = point
 	self._registered[point] = true
@@ -276,9 +343,12 @@ function Map:search(from, to, opts)
 end
 
 return {
+	--- @param map_name? string 可选，对应 maps/<map_name>.yaml；传入后 point() 坐标按左下角原点自动换算为 world 坐标
 	--- @return Map
-	new = function()
+	new = function(map_name)
+		local origin = map_name ~= nil and load_origin(map_name) or { x = 0, y = 0, cos = 1, sin = 0 }
 		return setmetatable({
+			_origin = origin,
 			_points = {},
 			_registered = {},
 			_edges = {},

@@ -1,4 +1,4 @@
-local Map = require("map.core").new()
+local Map = require("map.core").new("rmul2027")
 local action = require("action")
 local clock = require("util.clock")
 local request = require("util.scheduler").request
@@ -13,17 +13,17 @@ local kHoleTolerance = 0.15 -- 米，狗洞两端到点容差：入口要对准�
 local kHoleEntryTimeout = 5 -- 秒，精确到达狗洞入口的时限
 
 local Points = {
-	-- 出发点：装配区（工作台）右侧，设为 world 原点 (0, 0)
-	kBegin = Map:point("kBegin", { x = 0.000, y = 0.000 }),
-	kHoleBegin = Map:point("kHoleBegin", { x = 1.8, y = -0.1 }),
-	kHoleEnd = Map:point("kHoleEnd", { x = 4.5, y = -0.1 }),
-	kEscape1 = Map:point("kEscape1", { x = 4.7, y = -5.6 }),
-	kEscape2 = Map:point("kEscape2", { x = 1.5, y = -5.6 }),
+	-- 出发点：装配区（工作台）右侧，对应 world 原点 (0, 0)
+	kBegin = Map:point("kBegin", { x = 0.9, y = 7.7 }),
+	kHoleBegin = Map:point("kHoleBegin", { x = 2.1, y = 7.5 }),
+	kHoleEnd = Map:point("kHoleEnd", { x = 5.0, y = 7.5 }),
+	kEscape1 = Map:point("kEscape1", { x = 5.0, y = 1.7 }),
+	kEscape2 = Map:point("kEscape2", { x = 1.1, y = 1.7 }),
 	-- 中央控制区四角
-	kPatrol1 = Map:point("kPatrol1", { x = 4.6, y = -3.1 }),
-	kPatrol2 = Map:point("kPatrol2", { x = 6.5, y = -3.1 }),
-	kPatrol3 = Map:point("kPatrol3", { x = 6.5, y = -4.1 }),
-	kPatrol4 = Map:point("kPatrol4", { x = 4.6, y = -4.1 }),
+	kPatrol1 = Map:point("kPatrol1", { x = 5.0, y = 4.7 }),
+	kPatrol2 = Map:point("kPatrol2", { x = 6.8, y = 4.7 }),
+	kPatrol3 = Map:point("kPatrol3", { x = 6.8, y = 3.3 }),
+	kPatrol4 = Map:point("kPatrol4", { x = 5.0, y = 3.3 }),
 }
 
 -- 临时测试：坐标缩小。比赛前关掉。
