@@ -44,6 +44,11 @@ add_test(NAME rmcs-navigation.record_shutdown
 )
 set_tests_properties(rmcs-navigation.record_shutdown PROPERTIES TIMEOUT 40)
 
+add_test(NAME rmcs-navigation.record_map
+    COMMAND ${Python3_EXECUTABLE} ${RMCS_NAVIGATION_ROOT}/test/scripts/record_map.py
+)
+set_tests_properties(rmcs-navigation.record_map PROPERTIES TIMEOUT 40)
+
 # scanning 依赖 ROS/sol2，仅在主包 BUILD_TESTING 路径编译；
 # CI 的 `cmake -S test`（project: rmcs-navigation-test）不进入此分支。
 if(NOT CMAKE_PROJECT_NAME STREQUAL "rmcs-navigation-test")

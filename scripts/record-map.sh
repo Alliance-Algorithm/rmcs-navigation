@@ -7,9 +7,12 @@ bag_state="$state_dir/last-record-bag"
 status_file="$state_dir/record-map.status"
 log_file="$state_dir/record-map.log"
 point_lio_log="$state_dir/point-lio.log"
-marker=""
+loc_log="$state_dir/rmcs-localization.log"
+clean_log="$state_dir/clean-map-bundle.log"
+work_dir=""
 
 lio_pid=""
+loc_pid=""
 play_pid=""
 map_result=1
 map_path=""
@@ -42,21 +45,29 @@ export RCUTILS_COLORIZED_OUTPUT=0
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
+stop_proc() {
+    local pid="$1"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        kill -INT "$pid" 2>/dev/null || true
+        for _ in $(seq 1 5); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+        done
+        kill -KILL "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    fi
+}
+
 cleanup() {
     if [ -n "$play_pid" ] && kill -0 "$play_pid" 2>/dev/null; then
         kill -TERM "$play_pid" 2>/dev/null || true
     fi
-    if [ -n "$lio_pid" ] && kill -0 "$lio_pid" 2>/dev/null; then
-        kill -INT "$lio_pid" 2>/dev/null || true
-        for _ in $(seq 1 5); do
-            kill -0 "$lio_pid" 2>/dev/null || break
-            sleep 1
-        done
-        kill -KILL "$lio_pid" 2>/dev/null || true
-        wait "$lio_pid" 2>/dev/null || true
-    fi
-    if [ -n "$marker" ]; then
-        rm -f "$marker"
+    stop_proc "$loc_pid"
+    loc_pid=""
+    stop_proc "$lio_pid"
+    lio_pid=""
+    if [ -n "$work_dir" ]; then
+        rm -rf "$work_dir"
     fi
     if ! bash "$script_dir/stop-navigation.sh"; then
         set_status "failed: navigation shutdown failed (saved map: ${map_path:-none})"
@@ -144,22 +155,42 @@ log "bag=$bag_dir messages=$message_count lidar=$lid_topic imu=$imu_topic"
 
 bash "$script_dir/stop-navigation.sh"
 
-pcd_dir=/tmp/point-lio
-mkdir -p "$pcd_dir"
-marker="$(mktemp /tmp/record-map-marker.XXXXXX)"
 mapper_ns="/record_mapper_$$"
 
-config_file="$(ros2 pkg prefix point_lio)/share/point_lio/config/mid360.yaml"
+point_lio_prefix="$(ros2 pkg prefix point_lio 2>/dev/null || true)"
+config_file="$point_lio_prefix/share/point_lio/config/mid360.yaml"
 if [ ! -f "$config_file" ]; then
     log "point_lio config not found: $config_file"
     set_status "failed: point_lio config not found"
     exit 1
 fi
 
-point_lio_exe="$(ros2 pkg prefix point_lio)/lib/point_lio/pointlio_mapping"
+point_lio_exe="$point_lio_prefix/lib/point_lio/pointlio_mapping"
 if [ ! -x "$point_lio_exe" ]; then
     log "point_lio executable not found: $point_lio_exe"
     set_status "failed: point_lio executable not found"
+    exit 1
+fi
+
+loc_prefix="$(ros2 pkg prefix rmcs_localization 2>/dev/null || true)"
+loc_config="$loc_prefix/share/rmcs_localization/config/localization.yaml"
+if [ ! -f "$loc_config" ]; then
+    log "rmcs_localization config not found: $loc_config"
+    set_status "failed: rmcs_localization config not found"
+    exit 1
+fi
+
+loc_exe="$loc_prefix/lib/rmcs_localization/rmcs_localization"
+if [ ! -x "$loc_exe" ]; then
+    log "rmcs_localization executable not found: $loc_exe"
+    set_status "failed: rmcs_localization executable not found"
+    exit 1
+fi
+
+clean_exe="$loc_prefix/lib/rmcs_localization/clean_map_bundle"
+if [ ! -x "$clean_exe" ]; then
+    log "clean_map_bundle executable not found: $clean_exe"
+    set_status "failed: clean_map_bundle executable not found"
     exit 1
 fi
 
@@ -190,6 +221,63 @@ if [ "$service_ready" -ne 1 ]; then
     exit 1
 fi
 
+work_dir="$(mktemp -d /tmp/record-map-work.XXXXXX)"
+loc_params="$work_dir/localization.yaml"
+sed '1s/^rmcs_localization:/\/**:/' "$loc_config" >"$loc_params"
+
+# Offline mapping uses denser keyframes than online mapless localization.
+map_kf_voxel="${RMCS_MAP_KEYFRAME_VOXEL:-0.05}"
+map_kf_distance="${RMCS_MAP_KEYFRAME_DISTANCE:-0.5}"
+map_kf_angle="${RMCS_MAP_KEYFRAME_ANGLE:-15.0}"
+
+log "starting mapless rmcs_localization in namespace $mapper_ns (kf_voxel=$map_kf_voxel kf_dist=$map_kf_distance kf_angle=$map_kf_angle)"
+RCUTILS_COLORIZED_OUTPUT=0 "$loc_exe" --ros-args \
+    -r __ns:="$mapper_ns" \
+    --params-file "$loc_params" \
+    -p use_prior_map:=false \
+    -p frontend.pointcloud_topic:="$mapper_ns/cloud_registered_undistort" \
+    -p frontend.odometry_topic:="$mapper_ns/odom" \
+    -p frontend.pose_source:="odometry" \
+    -p 'frontend.reset_service:=""' \
+    -p odometry.stream_timeout:=0.0 \
+    -p loop_closure.keyframe.voxel:="$map_kf_voxel" \
+    -p loop_closure.keyframe.distance:="$map_kf_distance" \
+    -p loop_closure.keyframe.angle:="$map_kf_angle" \
+    -p debug.publish_registration_clouds:=false \
+    >"$loc_log" 2>&1 &
+loc_pid=$!
+
+loc_ready=0
+reloc_service="$mapper_ns/rmcs_localization/relocalize"
+save_bundle_service="$mapper_ns/rmcs_localization/save_map_bundle"
+for _ in $(seq 1 60); do
+    services="$(ros2 service list --no-daemon --spin-time 1 2>/dev/null || true)"
+    if grep -qx "$reloc_service" <<<"$services" && grep -qx "$save_bundle_service" <<<"$services"; then
+        loc_ready=1
+        break
+    fi
+    if ! kill -0 "$loc_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+done
+if [ "$loc_ready" -ne 1 ]; then
+    log "rmcs_localization services not ready (see $loc_log)"
+    set_status "failed: rmcs_localization not ready"
+    exit 1
+fi
+
+log "triggering mapless mapping session"
+reloc_out="$(timeout 30 ros2 service call "$reloc_service" \
+    rmcs_localization/srv/Relocalize "{mode: 'red'}" 2>&1)"
+reloc_status=$?
+if [ "$reloc_status" -ne 0 ] || ! grep -qi 'accepted=True' <<<"$reloc_out"; then
+    log "relocalize trigger failed (status=$reloc_status): $reloc_out"
+    set_status "failed: localization mapping trigger failed"
+    exit 1
+fi
+sleep 0.5
+
 log "playing bag: $bag_dir"
 ros2 bag play "$bag_dir" &
 play_pid=$!
@@ -203,22 +291,75 @@ if [ "$play_status" -ne 0 ]; then
 fi
 sleep 5
 
-log "requesting pcd save"
-timeout 30 ros2 service call "$mapper_ns/save_pcd_map" std_srvs/srv/Trigger "{}" || true
+if ! kill -0 "$loc_pid" 2>/dev/null; then
+    log "rmcs_localization exited prematurely during playback (see $loc_log)"
+    set_status "failed: rmcs_localization exited prematurely"
+    exit 1
+fi
 
-saved_pcd=""
-for _ in $(seq 1 300); do
-    if grep -q 'Map has been saved to:' "$point_lio_log" 2>/dev/null; then
-        saved_pcd="$(grep 'Map has been saved to:' "$point_lio_log" | grep -oE '/[^[:space:]]+\.pcd' | tail -n 1)"
-        break
-    fi
-    if ! kill -0 "$lio_pid" 2>/dev/null; then
-        break
-    fi
-    sleep 1
-done
+raw_bundle="$work_dir/raw-bundle"
+clean_bundle="$work_dir/clean-bundle"
 
-if [ -n "$saved_pcd" ] && [ -f "$saved_pcd" ] && [ -s "$saved_pcd" ]; then
+log "requesting keyframe bundle save: $raw_bundle"
+save_out="$(timeout 120 ros2 service call "$save_bundle_service" \
+    rmcs_localization/srv/SaveMapBundle "{directory: '$raw_bundle', map_voxel: -1.0}" 2>&1)"
+save_status=$?
+if [ "$save_status" -ne 0 ] || ! grep -qi 'success=True' <<<"$save_out" || [ ! -f "$raw_bundle/keyframes.txt" ]; then
+    log "save_map_bundle failed (status=$save_status): $save_out"
+    set_status "failed: save_map_bundle failed"
+    exit 1
+fi
+log "keyframe bundle saved: $save_out"
+
+# Release SLAM / localization processes before raycast cleanup to free CPU & memory.
+stop_proc "$loc_pid"
+loc_pid=""
+stop_proc "$lio_pid"
+lio_pid=""
+
+set_status "cleaning"
+cleanup_voxel="${RMCS_CLEANUP_VOXEL_RESOLUTION:-0.2}"
+cleanup_range="${RMCS_CLEANUP_RAYCAST_RANGE:-20.0}"
+cleanup_free_obs="${RMCS_CLEANUP_FREE_OBSERVATIONS:-3}"
+cleanup_threads="${RMCS_CLEANUP_THREADS:-4}"
+cleanup_map_voxel="${RMCS_CLEANUP_MAP_VOXEL:-0.05}"
+default_lidar_origin="$(
+    awk '
+        /^[[:space:]]*init_pose:[[:space:]]*$/ { in_init = 1; next }
+        in_init && /^[[:space:]]*translation:[[:space:]]*\[/ {
+            gsub(/.*\[|\].*/, "")
+            gsub(/,/, " ")
+            print
+            exit
+        }
+        in_init && /^[^[:space:]]/ { in_init = 0 }
+    ' "$config_file" 2>/dev/null || true
+)"
+read -r -a cleanup_lidar_origin <<<"${RMCS_CLEANUP_LIDAR_ORIGIN:-${default_lidar_origin:-0 0 0}}"
+if [ "${#cleanup_lidar_origin[@]}" -ne 3 ]; then
+    log "invalid RMCS_CLEANUP_LIDAR_ORIGIN: ${RMCS_CLEANUP_LIDAR_ORIGIN:-$default_lidar_origin}"
+    set_status "failed: invalid cleanup lidar origin"
+    exit 1
+fi
+
+log "running clean_map_bundle: in=$raw_bundle out=$clean_bundle lidar_origin=(${cleanup_lidar_origin[*]}) voxel=$cleanup_voxel range=$cleanup_range free_obs=$cleanup_free_obs threads=$cleanup_threads map_voxel=$cleanup_map_voxel"
+if ! "$clean_exe" \
+    --in "$raw_bundle" \
+    --out "$clean_bundle" \
+    --lidar-origin "${cleanup_lidar_origin[0]}" "${cleanup_lidar_origin[1]}" "${cleanup_lidar_origin[2]}" \
+    --voxel-resolution "$cleanup_voxel" \
+    --raycast-range "$cleanup_range" \
+    --free-observations "$cleanup_free_obs" \
+    --threads "$cleanup_threads" \
+    --map-voxel "$cleanup_map_voxel" \
+    >"$clean_log" 2>&1; then
+    log "clean_map_bundle failed (see $clean_log)"
+    set_status "failed: clean_map_bundle failed"
+    exit 1
+fi
+
+saved_pcd="$clean_bundle/map.pcd"
+if [ -f "$saved_pcd" ] && [ -s "$saved_pcd" ]; then
     maps_dir="$(dirname "$bag_dir")/maps"
     if ! mkdir -p "$maps_dir"; then
         set_status "failed: cannot create maps directory"
@@ -229,12 +370,12 @@ if [ -n "$saved_pcd" ] && [ -f "$saved_pcd" ] && [ -s "$saved_pcd" ]; then
         set_status "failed: cannot copy map to $dest"
         exit 1
     fi
-    log "map saved: $dest"
+    log "cleaned map saved: $dest"
     map_path=$dest
     map_result=0
     set_status "saved $dest"
 else
-    log "no valid pcd produced (reported: ${saved_pcd:-none})"
+    log "no valid cleaned pcd produced (expected: $saved_pcd)"
     set_status "failed: no valid pcd produced"
     exit 1
 fi

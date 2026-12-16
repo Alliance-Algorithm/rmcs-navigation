@@ -54,8 +54,9 @@ scheduler:append_task(auto_record)
 
 自动化流程：
 
-1. 小电脑端：停止录包 → 校验雷达与 IMU 均有消息 → 停止实时导航 → 启动独立 `point_lio` → 回放 bag → 保存 PCD → 复制到 `record-livox/maps/<bag 名>.pcd` → 关闭相关导航、传感器和建图进程。
-2. 主机端：`map-watch` 轮询小电脑，把新 PCD 自动拉到 `/workspaces/RMCS/`。
+1. 小电脑端：停止录包 → 校验雷达与 IMU 均有消息 → 停止实时导航 → 启动独立 `point_lio` 与无图模式 `rmcs_localization`（`use_prior_map=false`，自动触发 `red` 进入 `MAPPING`）→ 回放 bag（实时建关键帧并做回环优化）→ 调用 `save_map_bundle` 导出关键帧包 → 运行 `clean_map_bundle` 清理动态残影 → 将干净的 `map.pcd` 复制到 `record-livox/maps/<bag 名>.pcd` → 关闭相关导航、传感器和建图进程。
+2. 主机端：`map-watch` 轮询小电脑，把干净的 PCD 自动拉到 `/workspaces/RMCS/`。
+3. 主机端（精修对齐后）：运行一键脚本 `build-map-bundle <精修后的.pcd>` 生成先验地图包（`map.pcd` + 预计算 `scan_context.bin`），自动对齐 `localization.yaml` 中的 Scan Context 参数，默认输出到 `rmcs-localization/map/<名称>-bundle/`。
 
 主机启动后台监听（只需启动一次，会持续轮询）：
 
@@ -70,6 +71,13 @@ map-watch --stop     # 停止监听
 map-watch --once
 ```
 
+主机一键打包先验地图包（对齐原点 / 裁剪精修完成后）：
+
+```zsh
+build-map-bundle /workspaces/RMCS/<地图>.pcd          # 默认输出到 rmcs-localization/map/<地图>-bundle
+build-map-bundle /workspaces/RMCS/<地图>.pcd /path/to/out-bundle --force
+```
+
 小电脑端的建图状态与日志：
 
 ```zsh
@@ -78,6 +86,8 @@ cat /tmp/rmcs-navigation/record.status
 tail -f /tmp/rmcs-navigation/record-session.log
 tail -f /tmp/rmcs-navigation/record-map.log
 tail -f /tmp/rmcs-navigation/point-lio.log
+tail -f /tmp/rmcs-navigation/rmcs-localization.log
+tail -f /tmp/rmcs-navigation/clean-map-bundle.log
 ```
 
 `record.status` 显示整个任务状态：`starting`、`recording <bag>`、`mapping <bag>`、`success <pcd>`、`aborted` 或 `failed: <原因>`。后台任务可通过 `tmux attach -t record-workflow` 查看。

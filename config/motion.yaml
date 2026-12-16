@@ -161,7 +161,7 @@ local_costmap:
   local_costmap:
     ros__parameters:
       initial_transform_timeout: 120.0
-      global_frame: base_link
+      global_frame: odom
       robot_base_frame: base_link
       footprint: "[[0.18, 0.18], [0.18, -0.18], [-0.18, -0.18], [-0.18, 0.18]]"
       update_frequency: 10.0
