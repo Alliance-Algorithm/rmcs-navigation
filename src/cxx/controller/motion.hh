@@ -41,6 +41,7 @@ public:
     } command;
 
     explicit MotionFsm(rclcpp::Node& node) noexcept;
+    auto reset() -> void;
     auto switch_mode(const std::string& mode) -> void;
     auto world2gimbal_odom(double yaw) -> double;
     auto gimbal_odom2world(double yaw) const -> double;

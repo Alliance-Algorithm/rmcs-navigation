@@ -61,6 +61,14 @@ on_init = function()
 	local toggle_train = function()
 		if train_started then
 			action:info("导航关闭")
+			train_started = false
+
+			-- 先取消过洞任务，避免清理期间继续续期或重新开启加速。
+			if intent_handler ~= nil then
+				intent_handler.cancel()
+				intent_handler = nil
+			end
+			blackboard.context.crossing = false
 
 			action:switch_motion_mode("normal")
 			action:gimbal_suspend()
@@ -70,14 +78,9 @@ on_init = function()
 			action:switch_topic_forward(false)
 
 			action:update_supercap_boost(false)
+			action:set_local_map_ignored(false, 0, 1.0)
+			action:blocking_set_gimbal_fold(false)
 			action:stop_navigation()
-
-			if intent_handler ~= nil then
-				intent_handler.cancel()
-				intent_handler = nil
-			end
-
-			train_started = false
 		else
 			action:info("导航启动")
 
@@ -90,7 +93,7 @@ on_init = function()
 
 			request:sleep(5)
 			action:relocalize()
-			request:sleep(2)
+			request:sleep(4)
 
 			action:update_enable_control(true)
 			action:switch_topic_forward(true)

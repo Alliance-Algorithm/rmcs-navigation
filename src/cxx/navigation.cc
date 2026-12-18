@@ -228,12 +228,12 @@ public:
         auto cmd_vel_topic = node.get_parameter_or<std::string>("command_vel_name", "/cmd_vel");
         cmd_vel_subscription = node.create_subscription<Twist>(
             cmd_vel_topic, 10, [this](const std::unique_ptr<Twist>& msg) {
+                std::lock_guard lock{cmd_vel_mutex};
                 const auto recv_time = std::chrono::steady_clock::now();
                 const auto plan_time =
                     this->node.now() - rclcpp::Duration::from_seconds(cmd_vel_latency_sec);
                 const auto world_yaw = lookup_world_yaw(plan_time);
 
-                std::lock_guard lock{cmd_vel_mutex};
                 latest_cmd_vel = {msg->linear.x, msg->linear.y};
                 latest_cmd_vel_time = recv_time;
                 latest_cmd_vel_world_yaw = world_yaw;
@@ -333,6 +333,19 @@ public:
         auto handle = std::exchange(current_goal_handle, std::shared_ptr<GoalHandle>{});
         if (handle)
             client->async_cancel_goal(handle);
+    }
+
+    auto reset() -> void {
+        cancel_target();
+        set_local_map_ignored(false, 0.0, 1.0);
+        last_server_not_ready_warn_time = {};
+
+        std::lock_guard lock{cmd_vel_mutex};
+        tf_buffer->clear();
+        latest_cmd_vel.setZero();
+        latest_cmd_vel_time = {};
+        latest_cmd_vel_seq = 0;
+        latest_cmd_vel_world_yaw = std::numeric_limits<double>::quiet_NaN();
     }
 
     auto relocalize(rmcs_msgs::RobotColor color) const -> void {
@@ -482,6 +495,8 @@ Navigation::Navigation(rclcpp::Node& node) noexcept
     : pimpl{std::make_unique<Impl>(node)} {}
 
 Navigation::~Navigation() noexcept = default;
+
+auto Navigation::reset() -> void { pimpl->reset(); }
 
 auto Navigation::send_target(double x, double y) -> void { pimpl->send_target(x, y); }
 

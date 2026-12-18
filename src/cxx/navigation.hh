@@ -29,6 +29,8 @@ public:
 
     explicit Navigation(rclcpp::Node& node) noexcept;
 
+    auto reset() -> void;
+
     /// 向 NAV2 下发 2D 导航目标（world 坐标系）。
     ///
     /// 行为说明：

@@ -243,6 +243,29 @@ public:
             "update_enable_control", [this](bool enable) { *command.enable_control = enable; });
         lua.inject("send_target", [this](double x, double y) { nav.send_target(x, y); });
         lua.inject("cancel_target", [this] { nav.cancel_target(); });
+        lua.inject("reset_navigation_state", [this] {
+            nav.reset();
+            motion.reset();
+
+            yaw_history_head = 0;
+            yaw_history_count = 0;
+            last_cmd_vel_seq = 0;
+            cmd_vel_anchor_yaw = kNan;
+
+            pending_climb_world_yaw = kNan;
+            pending_tunnel_world_yaw = kNan;
+            pending_align_world_yaw = kNan;
+            *command.chassis_speed = Eigen::Vector2d::Zero();
+            *command.gimbal_toward = kVecNaN;
+            *command.climb_cross_direction = kNan;
+            *command.climb_is_climb = false;
+            *command.tunnel_direction = kNan;
+            *command.tunnel_finish = false;
+            *command.tunnel_mode = rmcs_msgs::TunnelMode::UP;
+            *command.align_direction = kNan;
+            *command.gimbal_fold = false;
+            *command.enable_supercap = false;
+        });
         lua.inject(
             "switch_topic_forward", [this](bool enable) { nav.switch_topic_forward(enable); });
         lua.inject(

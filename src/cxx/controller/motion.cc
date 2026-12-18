@@ -144,6 +144,17 @@ struct MotionFsm::Impl {
         }
     }
 
+    auto reset() -> void {
+        context = Context{};
+        context.target_chassis_speed.setZero();
+        command = Command{};
+        command.chassis_speed.setZero();
+        slope_filter.clean(Eigen::Vector2d::Zero());
+        gimbal_yaw_bias_initialized = false;
+        gimbal_yaw_bias = kNan;
+        last_yaw_sample = 0;
+    }
+
     auto spin_once() noexcept -> Command {
         update_yaw_biases();
         fsm.spin_once();
@@ -155,6 +166,8 @@ MotionFsm::MotionFsm(rclcpp::Node& node) noexcept
     : pimpl{std::make_unique<Impl>(*this, node)} {}
 
 MotionFsm::~MotionFsm() noexcept = default;
+
+auto MotionFsm::reset() -> void { pimpl->reset(); }
 
 auto MotionFsm::switch_mode(const std::string& mode) -> void { pimpl->switch_mode(mode); }
 

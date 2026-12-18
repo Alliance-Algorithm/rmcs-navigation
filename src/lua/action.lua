@@ -318,6 +318,12 @@ end
 --- @param config { launch_livox: boolean, launch_odin1: boolean, global_map: string, use_sim_time: boolean }
 function action:restart_navigation(config)
 	action:info("[Action] 正在启动导航堆栈(" .. config.global_map .. ")...")
+	self.target = { x = NaN, y = NaN }
+	self.climb.up = false
+	bb.context.crossing = false
+	bb.user.x, bb.user.y, bb.user.yaw = NaN, NaN, NaN
+	api.reset_navigation_state()
+
 	return api.restart_navigation(config)
 end
 
